@@ -1,0 +1,4 @@
+# Alleen voor deze computer, hoort niet online
+.claude/
+# Reservekopieën bevatten persoonlijke gegevens
+dashboard-kopie-*.json
