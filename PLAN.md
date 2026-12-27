@@ -10,16 +10,29 @@ Vaste regel: elk onderwerp blijft volledig in zijn eigen tabblad.
 ### Start
 - Uur, datum en weer
 - Jaarbalk met het percentage van het jaar dat voorbij is
-- Tik op de balk voor verjaardagen, familiefeesten en andere algemene momenten
+- Tik op de balk om de kalender te openen
 - Dagelijkse checklist om af te vinken, met vaste punten en eenmalige taken
 - Geen sportgegevens, outfits of werkafspraken
 
+### Kalender
+- Maandoverzicht met verjaardagen, familiefeesten en andere algemene momenten
+
 ### Sport
-- Trainingen loggen: datum, sport, duur, oefeningen, gewicht, notitie
-- Loggen werkt ook zonder internet, later wordt alles gesynchroniseerd
-- Teller van het aantal gedane trainingen
-- Geschiedenis
-- Doelen en vooruitgang, met grafieken en records
+Alles op één scherm:
+- Weekkalender van maandag tot zondag, 7 dagen naast elkaar, past op een iPhone zonder opzij te scrollen
+- In elke dag de getrainde spiergroepen kort onder elkaar: Borst, Rug, Schou, Bi, Tri, Benen, Buik. Bij lopen staat er "Loop"
+- Trainingsdagen krijgen een gekleurd vakje, lopen een andere kleur. Bij sauna een klein icoon onderaan de dag. Vandaag is gemarkeerd
+- Boven de kalender hoe vaak ik die week ging fitnessen, lopen en naar de sauna ging, met pijltjes naar andere weken
+- Onderaan klein het totaal aantal trainingen van deze maand en dit jaar
+- Tik op een dag om eronder te zien wat ik deed, en om iets toe te voegen, aan te passen of te verwijderen. Vandaag staat standaard open
+
+Loggen:
+- Fitness: één of meer spiergroepen aantikken
+- Lopen: afstand en tijd, niet verplicht. Zijn beide ingevuld, dan staat het tempo erbij
+- Sauna: alleen wel of niet, maximaal één keer per dag. Telt niet mee als training. Aan te zetten bij Fitness of Lopen (standaard uit), of apart op dagen zonder training
+- Werkt ook zonder internet, later wordt alles gesynchroniseerd met Supabase
+
+Niet: weekdoel, hoelang iets geleden is of trainingsadvies
 
 ### Kledingkast
 Overzicht:

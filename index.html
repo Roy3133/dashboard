@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- Veiligheid: de app mag alleen eigen bestanden laden en met Open-Meteo praten. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.open-meteo.com; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="theme-color" content="#edf2f1" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0e1716" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#faf8f3">
   <meta name="apple-mobile-web-app-title" content="Dashboard">
   <meta name="robots" content="noindex">
   <title>Dashboard</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png?v=2">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -22,6 +21,7 @@
     <section class="tab" id="tab-start">
       <h1 class="alleen-voorlezen">Start</h1>
 
+      <div class="held">
       <header class="kop">
         <p id="datum"></p>
         <p id="uur"></p>
@@ -50,6 +50,12 @@
         <p id="weer-melding" role="status"></p>
       </section>
 
+      <svg class="heuvels" viewBox="0 0 400 104" preserveAspectRatio="none" aria-hidden="true">
+        <path class="heuvel-ver" d="M0 52C50 22 96 6 150 30S250 62 300 26S372 6 400 18V101H0z"/>
+        <path class="heuvel-midden" d="M0 74C44 46 92 44 146 64S262 88 318 58S380 44 400 48V101H0z"/>
+        <path class="heuvel-dicht" d="M0 84C70 98 130 100 200 84S330 66 400 88V104H0z"/>
+      </svg>
+
       <div class="jaar">
         <button type="button" class="jaar-open" id="jaar-knop">
           <span class="jaar-tekst">
@@ -62,27 +68,31 @@
         </button>
         <button type="button" class="nevenknop" id="jaar-toevoegen" aria-label="Moment toevoegen">Toevoegen</button>
       </div>
+      </div>
 
-      <section aria-labelledby="checklist-titel">
+      <section class="kaart" aria-labelledby="checklist-titel">
         <div class="titelrij">
           <h2 id="checklist-titel">Vandaag <span id="checklist-teller"></span></h2>
           <button type="button" class="tekstknop" id="bewerk-knop" aria-pressed="false">Bewerk</button>
         </div>
 
-        <h3>Elke dag</h3>
-        <ul class="lijst" id="lijst-vast"></ul>
-        <h3>Alleen vandaag</h3>
-        <ul class="lijst" id="lijst-eenmalig"></ul>
+        <span class="jaarbalk takenbalk" id="takenbalk" aria-hidden="true"><span class="jaar-vulling" id="taken-vulling"></span></span>
 
-        <form id="taak-formulier" class="taakform" autocomplete="off">
-          <label class="alleen-voorlezen" for="taak-tekst">Nieuwe taak</label>
-          <input id="taak-tekst" type="text" maxlength="120" placeholder="Nieuwe taak" enterkeyhint="done">
-          <button type="submit" class="hoofdknop">Voeg toe</button>
+        <ul class="lijst" id="lijst-taken"></ul>
+
+        <button type="button" class="hoofdknop taak-nieuw" id="taak-nieuw">Voeg toe</button>
+        <form id="taak-formulier" class="momentform" autocomplete="off" hidden>
+          <label for="taak-tekst">Nieuwe taak</label>
+          <input id="taak-tekst" type="text" maxlength="120" enterkeyhint="done">
           <fieldset class="keuze">
             <legend class="alleen-voorlezen">Hoe vaak?</legend>
-            <label><input type="radio" name="taak-soort" value="eenmalig" checked><span>Alleen vandaag</span></label>
             <label><input type="radio" name="taak-soort" value="vast"><span>Elke dag</span></label>
+            <label><input type="radio" name="taak-soort" value="eenmalig" checked><span>Alleen vandaag</span></label>
           </fieldset>
+          <div class="knoppenrij">
+            <button type="submit" class="hoofdknop">Bewaar</button>
+            <button type="button" class="nevenknop" id="taak-annuleer">Annuleer</button>
+          </div>
         </form>
       </section>
 
@@ -100,11 +110,10 @@
       <p class="bron">Weergegevens van <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a></p>
     </section>
 
-    <!-- ===== MOMENTEN (achter de jaarbalk) ===== -->
-    <section class="tab" id="tab-momenten" hidden>
-      <button type="button" class="tekstknop terug" id="momenten-terug">‹ Start</button>
-      <div class="titelrij">
-        <h1 id="momenten-titel" tabindex="-1">Momenten</h1>
+    <!-- ===== KALENDER ===== -->
+    <section class="tab" id="tab-kalender" hidden>
+      <div class="titelrij tabkop">
+        <h1 id="kalender-titel" tabindex="-1">Kalender</h1>
         <button type="button" class="hoofdknop" id="moment-nieuw">Nieuw moment</button>
       </div>
 
@@ -139,28 +148,101 @@
         </div>
       </form>
 
-      <ul class="lijst momenten" id="lijst-momenten"></ul>
+      <div class="kaart">
+      <div class="maandkop">
+        <button type="button" class="tekstknop" id="maand-vorige" aria-label="Vorige maand">‹</button>
+        <h2 id="maand-titel" aria-live="polite"></h2>
+        <button type="button" class="tekstknop" id="maand-volgende" aria-label="Volgende maand">›</button>
+      </div>
+      <div class="rooster weekdagen" aria-hidden="true"><span>ma</span><span>di</span><span>wo</span><span>do</span><span>vr</span><span>za</span><span>zo</span></div>
+      <div class="rooster" id="kalender-rooster"></div>
+      </div>
+
+      <h3 id="dag-titel"></h3>
+      <ul class="lijst" id="lijst-dag"></ul>
+
+      <h3>Binnenkort</h3>
+      <ul class="lijst" id="lijst-momenten"></ul>
       <details id="voorbij-vak" hidden>
         <summary>Voorbij</summary>
-        <ul class="lijst momenten" id="lijst-voorbij"></ul>
+        <ul class="lijst" id="lijst-voorbij"></ul>
       </details>
     </section>
 
-    <!-- ===== LATERE FASES ===== -->
-    <section class="tab later" id="tab-sport" hidden>
-      <h1>Sport</h1>
-      <p>Komt later, in fase 2. Hier log je dan je trainingen.</p>
+    <!-- ===== SPORT ===== -->
+    <section class="tab" id="tab-sport" hidden>
+      <h1 class="tabkop">Sport</h1>
+
+      <div class="kaart">
+        <div class="maandkop">
+          <button type="button" class="tekstknop" id="week-vorige" aria-label="Vorige week">‹</button>
+          <h2 id="week-titel" aria-live="polite"></h2>
+          <button type="button" class="tekstknop" id="week-volgende" aria-label="Volgende week">›</button>
+        </div>
+        <p class="weektellers">
+          <span><b id="week-fitness"></b> fitness</span>
+          <span><b id="week-lopen"></b> lopen</span>
+          <span><b id="week-sauna"></b> sauna</span>
+        </p>
+        <div class="week" id="week-rooster"></div>
+        <p class="sporttotaal" id="sport-totaal"></p>
+      </div>
+
+      <h3 id="sportdag-titel"></h3>
+      <ul class="lijst" id="lijst-sport"></ul>
+      <button type="button" class="hoofdknop taak-nieuw" id="sport-nieuw">Voeg toe</button>
+
+      <form id="sport-formulier" class="momentform" autocomplete="off" novalidate hidden>
+        <h2 id="sport-form-titel"></h2>
+        <fieldset class="keuze" id="sport-soorten">
+          <legend class="alleen-voorlezen">Wat deed je?</legend>
+          <label><input type="radio" name="sport-soort" value="fitness" checked><span>Fitness</span></label>
+          <label><input type="radio" name="sport-soort" value="lopen"><span>Lopen</span></label>
+          <label id="sport-soort-sauna"><input type="radio" name="sport-soort" value="sauna"><span>Sauna</span></label>
+        </fieldset>
+        <fieldset class="keuze spieren" id="sport-spieren">
+          <legend class="alleen-voorlezen">Spiergroepen</legend>
+        </fieldset>
+        <div id="sport-lopen">
+          <div class="loopvelden">
+            <div>
+              <label for="loop-afstand">Afstand (km)</label>
+              <input id="loop-afstand" type="text" inputmode="decimal" maxlength="6">
+            </div>
+            <div>
+              <label for="loop-minuten">Minuten</label>
+              <input id="loop-minuten" type="text" inputmode="numeric" maxlength="4">
+            </div>
+            <div>
+              <label for="loop-seconden">Seconden</label>
+              <input id="loop-seconden" type="text" inputmode="numeric" maxlength="2">
+            </div>
+          </div>
+          <p class="hulp" id="loop-tempo">Afstand en tijd mogen leeg blijven.</p>
+        </div>
+        <label class="schakelaar" id="sport-sauna-vak">Sauna <input id="sport-sauna" type="checkbox" role="switch"></label>
+        <p class="fout" id="sport-fout" role="alert"></p>
+        <div class="knoppenrij">
+          <button type="submit" class="hoofdknop">Bewaar</button>
+          <button type="button" class="nevenknop" id="sport-annuleer">Annuleer</button>
+        </div>
+      </form>
+
+      <!-- Icoon dat app.js in de weekkalender hergebruikt. -->
+      <svg hidden><symbol id="sauna-icoon" viewBox="0 0 20 20"><path d="M6 11c-2-2 2-4 0-7M10 11c-2-2 2-4 0-7M14 11c-2-2 2-4 0-7M3 14h14l-1.500 3h-11z"/></symbol></svg>
     </section>
-    <section class="tab later" id="tab-kledingkast" hidden>
-      <h1>Kledingkast</h1>
+
+    <!-- ===== LATERE FASES ===== -->
+    <section class="tab" id="tab-kledingkast" hidden>
+      <h1 class="tabkop">Kledingkast</h1>
       <p>Komt later, in fase 3. Hier komen je kledingstukken met foto.</p>
     </section>
-    <section class="tab later" id="tab-werk" hidden>
-      <h1>Werk</h1>
+    <section class="tab" id="tab-werk" hidden>
+      <h1 class="tabkop">Werk</h1>
       <p>Komt later, in fase 5. Hier komen je projecten en afspraken.</p>
     </section>
-    <section class="tab later" id="tab-notities" hidden>
-      <h1>Notities</h1>
+    <section class="tab" id="tab-notities" hidden>
+      <h1 class="tabkop">Notities</h1>
       <p>Komt later, in fase 5. Hier komen je notities.</p>
     </section>
   </main>
@@ -173,6 +255,8 @@
   <nav class="tabbalk" aria-label="Tabbladen">
     <button type="button" data-tab="start" aria-current="page">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Start</button>
+    <button type="button" data-tab="kalender">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 11h16M8 3v5M16 3v5"/></svg>Kalender</button>
     <button type="button" data-tab="sport">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12h8M6 7v10M3.500 9.500v5M18 7v10M20.500 9.500v5"/></svg>Sport</button>
     <button type="button" data-tab="kledingkast">

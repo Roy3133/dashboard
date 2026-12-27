@@ -44,7 +44,7 @@ function toonBericht(tekst, zetTerug) {
 
 /* ---------- Bewaren en laden ---------- */
 
-const leeg = () => ({ versie: 1, vast: [], eenmalig: [], afgevinkt: { datum: dagSleutel(), ids: [] }, momenten: [] });
+const leeg = () => ({ versie: 1, vast: [], eenmalig: [], afgevinkt: { datum: dagSleutel(), ids: [] }, momenten: [], trainingen: [], sauna: [] });
 
 // Staat het woord "verjaardag" in de soort, dan komt het elk jaar terug en tonen we de leeftijd.
 const isVerjaardag = (soort) => /\bverjaardag\b/i.test(soort);
@@ -57,6 +57,22 @@ function geldigMoment(m) {
   if (!m.jaarlijks && m.jaar === null) return false;
   // Zonder jaar is 29 februari toegestaan (2024 is een schrikkeljaar).
   return Number.isInteger(m.dag) && m.dag >= 1 && m.dag <= dagenInMaand(m.jaar ?? 2024, m.maand);
+}
+
+// Per spiergroep de korte naam voor in de weekkalender en de volledige naam.
+const SPIEREN = {
+  borst: ["Borst", "Borst"], rug: ["Rug", "Rug"], schouders: ["Schou", "Schouders"], biceps: ["Bi", "Biceps"],
+  triceps: ["Tri", "Triceps"], benen: ["Benen", "Benen"], buik: ["Buik", "Buik"],
+};
+
+const geldigeDag = (d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+function geldigeTraining(t) {
+  if (!t || !geldigeDag(t.datum) || !Array.isArray(t.spieren)) return false;
+  if (t.soort === "fitness") return t.spieren.length > 0 && t.spieren.every((s) => Object.hasOwn(SPIEREN, s));
+  return t.soort === "lopen"
+    && (t.afstand === null || (Number.isFinite(t.afstand) && t.afstand > 0))
+    && (t.tijd === null || (Number.isInteger(t.tijd) && t.tijd > 0));
 }
 
 // Controleert gegevens uit de opslag of een reservekopie en houdt alleen over wat klopt.
@@ -73,6 +89,13 @@ function opgeschoond(ruw) {
   uit.momenten = ruw.momenten.filter(geldigMoment).map((m) => ({
     id: id(m), naam: m.naam, soort: m.soort, dag: m.dag, maand: m.maand, jaar: m.jaar, jaarlijks: m.jaarlijks === true,
   }));
+  // Gegevens en kopieën van voor het Sport-scherm hebben deze twee lijsten nog niet.
+  if (Array.isArray(ruw.trainingen)) {
+    uit.trainingen = ruw.trainingen.filter(geldigeTraining).map((t) => ({
+      id: id(t), datum: t.datum, soort: t.soort, spieren: t.spieren, afstand: t.afstand, tijd: t.tijd,
+    }));
+  }
+  if (Array.isArray(ruw.sauna)) uit.sauna = [...new Set(ruw.sauna.filter(geldigeDag))];
   if (ruw.afgevinkt && Array.isArray(ruw.afgevinkt.ids)) {
     uit.afgevinkt = { datum: String(ruw.afgevinkt.datum), ids: ruw.afgevinkt.ids.filter((x) => typeof x === "string") };
   }
@@ -106,10 +129,8 @@ let gegevens = laad();
 
 function toonTab(naam) {
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== `tab-${naam}`; });
-  // Momenten hoort bij Start.
-  const inBalk = naam === "momenten" ? "start" : naam;
   document.querySelectorAll(".tabbalk button").forEach((k) => {
-    if (k.dataset.tab === inBalk) k.setAttribute("aria-current", "page");
+    if (k.dataset.tab === naam) k.setAttribute("aria-current", "page");
     else k.removeAttribute("aria-current");
   });
   window.scrollTo(0, 0);
@@ -139,16 +160,9 @@ function toonJaar(nu) {
   el("jaar-titel").textContent = `${jaar} is voorbij voor`;
   el("jaar-procent").textContent = `${procent}%`;
 
-  const balk = el("jaarbalk");
   const vulling = maak("span", "jaar-vulling");
   vulling.style.width = `${deelVanJaar(nu) * 100}%`;
-  balk.replaceChildren(vulling);
-  gegevens.momenten.forEach((m) => {
-    if (!m.jaarlijks && m.jaar !== jaar) return;
-    const stip = maak("span", "stip");
-    stip.style.left = `${deelVanJaar(datumInJaar(m, jaar)) * 100}%`;
-    balk.append(stip);
-  });
+  el("jaarbalk").replaceChildren(vulling);
 
   const eerste = komende(nu)[0];
   el("jaar-volgend").hidden = !eerste;
@@ -209,11 +223,64 @@ function momentRegel({ moment, datum, dagen }) {
   return li;
 }
 
+let gekozenDag = new Date(); // de kalender toont de maand van deze dag
+
+// De momenten die op één bepaalde dag vallen.
+function opDag(datum, nu) {
+  return gegevens.momenten
+    .filter((m) => (m.jaarlijks || m.jaar === datum.getFullYear())
+      && dagSleutel(datumInJaar(m, datum.getFullYear())) === dagSleutel(datum))
+    .map((moment) => ({ moment, datum, dagen: dagenTot(datum, nu) }));
+}
+
+function toonKalender(nu) {
+  const jaar = gekozenDag.getFullYear();
+  const maand = gekozenDag.getMonth();
+  el("maand-titel").textContent = `${MAANDEN[maand]} ${jaar}`;
+
+  const dagen = [];
+  for (let d = 1; d <= dagenInMaand(jaar, maand + 1); d++) {
+    const datum = new Date(jaar, maand, d);
+    const aantal = opDag(datum, nu).length;
+    const knop = maak("button", "dag", d);
+    knop.type = "button";
+    // De week begint op maandag.
+    if (d === 1) knop.style.gridColumnStart = (datum.getDay() + 6) % 7 + 1;
+    knop.classList.toggle("heeft-moment", aantal > 0);
+    if (dagSleutel(datum) === dagSleutel(nu)) knop.setAttribute("aria-current", "date");
+    knop.setAttribute("aria-pressed", String(d === gekozenDag.getDate()));
+    knop.setAttribute("aria-label", `${d} ${MAANDEN[maand]}${aantal ? `, ${aantal} ${aantal === 1 ? "moment" : "momenten"}` : ""}`);
+    knop.addEventListener("click", () => {
+      gekozenDag = datum;
+      toonMomenten();
+      el("kalender-rooster").children[d - 1].focus({ preventScroll: true });
+    });
+    dagen.push(knop);
+  }
+  el("kalender-rooster").replaceChildren(...dagen);
+
+  el("dag-titel").textContent = gekozenDag.toLocaleDateString("nl-BE", { weekday: "long", day: "numeric", month: "long" });
+  const regels = opDag(gekozenDag, nu).map(momentRegel);
+  el("lijst-dag").replaceChildren(...(regels.length ? regels : [maak("li", "leeg", "Niets op deze dag.")]));
+}
+
+// Naar een andere maand: vandaag kiezen als die erin valt, anders de eerste dag.
+function bladerMaand(stap) {
+  const nu = new Date();
+  const eerste = new Date(gekozenDag.getFullYear(), gekozenDag.getMonth() + stap, 1);
+  gekozenDag = dagSleutel(eerste).slice(0, 7) === dagSleutel(nu).slice(0, 7) ? nu : eerste;
+  toonMomenten();
+}
+
+el("maand-vorige").addEventListener("click", () => bladerMaand(-1));
+el("maand-volgende").addEventListener("click", () => bladerMaand(1));
+
 function toonMomenten(nu = new Date()) {
+  toonKalender(nu);
   const lijst = komende(nu).map(momentRegel);
   const oud = voorbij(nu).map(momentRegel);
   el("lijst-momenten").replaceChildren(...(lijst.length ? lijst
-    : [maak("li", "leeg", "Nog geen komende momenten. Voeg een verjaardag of feest toe.")]));
+    : [maak("li", "leeg", "Nog geen komende momenten.")]));
   el("lijst-voorbij").replaceChildren(...oud);
   el("voorbij-vak").hidden = oud.length === 0;
 }
@@ -230,15 +297,16 @@ function pasFormulierAan() {
   el("moment-hulp").textContent = verjaardag ? "Vul het geboortejaar in om de leeftijd te zien. Het mag ook leeg blijven." : "";
 }
 
-function openMomentFormulier(moment = null) {
+// Vanuit de kalender geven we de gekozen dag mee, zodat de datum al ingevuld is.
+function openMomentFormulier(moment = null, datum = null) {
   momentInBewerking = moment ? moment.id : null;
   const nu = new Date();
   el("moment-form-titel").textContent = moment ? "Moment aanpassen" : "Nieuw moment";
   el("moment-soort").value = moment ? moment.soort : "";
   el("moment-naam").value = moment ? moment.naam : "";
-  el("moment-dag").value = moment ? moment.dag : "";
-  el("moment-maand").value = moment ? moment.maand : nu.getMonth() + 1;
-  el("moment-jaar").value = moment && moment.jaar !== null ? moment.jaar : "";
+  el("moment-dag").value = moment ? moment.dag : datum ? datum.getDate() : "";
+  el("moment-maand").value = moment ? moment.maand : (datum || nu).getMonth() + 1;
+  el("moment-jaar").value = moment ? moment.jaar ?? "" : datum ? datum.getFullYear() : "";
   el("moment-jaarlijks").checked = Boolean(moment && moment.jaarlijks && !isVerjaardag(moment.soort));
   el("moment-fout").textContent = "";
   pasFormulierAan();
@@ -254,9 +322,14 @@ function sluitMomentFormulier() {
   el("moment-nieuw").hidden = false;
 }
 
-el("moment-soort").addEventListener("input", pasFormulierAan);
+el("moment-soort").addEventListener("input", () => {
+  // Het vooraf ingevulde kalenderjaar is geen geboortejaar.
+  if (!momentInBewerking && isVerjaardag(el("moment-soort").value)
+    && el("moment-jaar").value === String(gekozenDag.getFullYear())) el("moment-jaar").value = "";
+  pasFormulierAan();
+});
 el("moment-jaarlijks").addEventListener("change", pasFormulierAan);
-el("moment-nieuw").addEventListener("click", () => openMomentFormulier());
+el("moment-nieuw").addEventListener("click", () => openMomentFormulier(null, gekozenDag));
 el("moment-annuleer").addEventListener("click", sluitMomentFormulier);
 
 el("moment-formulier").addEventListener("submit", (e) => {
@@ -287,6 +360,7 @@ el("moment-formulier").addEventListener("submit", (e) => {
   const plek = gegevens.momenten.findIndex((m) => m.id === moment.id);
   if (plek >= 0) gegevens.momenten[plek] = moment;
   else gegevens.momenten.push(moment);
+  gekozenDag = volgendeKeer(moment, new Date());
   bewaar();
   sluitMomentFormulier();
   toonAlles();
@@ -295,16 +369,13 @@ el("moment-formulier").addEventListener("submit", (e) => {
 
 el("jaar-knop").addEventListener("click", () => {
   sluitMomentFormulier();
-  toonMomenten();
-  toonTab("momenten");
-  el("momenten-titel").focus({ preventScroll: true });
+  toonTab("kalender");
+  el("kalender-titel").focus({ preventScroll: true });
 });
 el("jaar-toevoegen").addEventListener("click", () => {
-  toonMomenten();
-  toonTab("momenten");
+  toonTab("kalender");
   openMomentFormulier();
 });
-el("momenten-terug").addEventListener("click", () => toonTab("start"));
 
 /* ---------- Checklist ---------- */
 
@@ -334,6 +405,7 @@ function wis(lijst, id) {
   if (plek < 0) return;
   const [weg] = gegevens[lijst].splice(plek, 1);
   if (momentInBewerking === id) sluitMomentFormulier();
+  if (sportFormulier && sportFormulier.id === id) sluitSportFormulier();
   bewaar();
   toonAlles();
   toonBericht("Gewist", () => {
@@ -386,15 +458,17 @@ function toonTeller() {
   const klaar = gegevens.vast.filter((t) => gegevens.afgevinkt.ids.includes(t.id)).length
     + gegevens.eenmalig.filter((t) => t.klaar).length;
   el("checklist-teller").textContent = totaal ? `${klaar} van ${totaal} klaar` : "";
+  el("takenbalk").hidden = totaal === 0;
+  el("taken-vulling").style.width = totaal ? `${(klaar / totaal) * 100}%` : "0";
 }
 
 function toonChecklist() {
-  const vul = (id, lijst, leegTekst) => {
-    const regels = gegevens[lijst].map((t) => taakRegel(lijst, t));
-    el(id).replaceChildren(...(regels.length ? regels : [maak("li", "leeg", leegTekst)]));
-  };
-  vul("lijst-vast", "vast", "Nog geen vaste punten.");
-  vul("lijst-eenmalig", "eenmalig", "Geen taken voor vandaag.");
+  // Een id begint met het tijdstip van toevoegen, dus zo staan de taken in die volgorde.
+  const regels = ["vast", "eenmalig"]
+    .flatMap((lijst) => gegevens[lijst].map((taak) => ({ lijst, taak })))
+    .sort((a, b) => (a.taak.id < b.taak.id ? -1 : 1))
+    .map(({ lijst, taak }) => taakRegel(lijst, taak));
+  el("lijst-taken").replaceChildren(...(regels.length ? regels : [maak("li", "leeg", "Nog geen taken.")]));
   if (gegevens.vast.length + gegevens.eenmalig.length === 0) bewerken = false;
   el("bewerk-knop").hidden = gegevens.vast.length + gegevens.eenmalig.length === 0;
   el("bewerk-knop").textContent = bewerken ? "Klaar" : "Bewerk";
@@ -403,6 +477,16 @@ function toonChecklist() {
 }
 
 el("bewerk-knop").addEventListener("click", () => { bewerken = !bewerken; toonChecklist(); });
+
+function toonTaakFormulier(open) {
+  el("taak-formulier").reset();
+  el("taak-formulier").hidden = !open;
+  el("taak-nieuw").hidden = open;
+  el(open ? "taak-tekst" : "taak-nieuw").focus();
+}
+
+el("taak-nieuw").addEventListener("click", () => toonTaakFormulier(true));
+el("taak-annuleer").addEventListener("click", () => toonTaakFormulier(false));
 
 el("taak-formulier").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -415,8 +499,244 @@ el("taak-formulier").addEventListener("submit", (e) => {
     gegevens.eenmalig.push({ id: nieuwId(), tekst, datum: dagSleutel(), klaar: false });
   }
   bewaar();
-  el("taak-tekst").value = "";
   toonChecklist();
+  toonTaakFormulier(false);
+});
+
+/* ---------- Sport ---------- */
+
+let sportDag = new Date(); // de kalender toont de week van deze dag
+let sportFormulier = null; // open formulier: { id, datum }, met id null bij toevoegen
+
+const trainingenOp = (sleutel) => gegevens.trainingen.filter((t) => t.datum === sleutel);
+const plusDagen = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const maandagVan = (d) => plusDagen(d, -((d.getDay() + 6) % 7));
+
+function klok(seconden) {
+  const twee = (n) => String(n).padStart(2, "0");
+  const uren = Math.floor(seconden / 3600);
+  const minuten = Math.floor(seconden / 60) % 60;
+  return `${uren ? `${uren}:${twee(minuten)}` : minuten}:${twee(seconden % 60)}`;
+}
+
+function loopTekst({ afstand, tijd }) {
+  const km = afstand && `${afstand.toLocaleString("nl-BE")} km`;
+  if (km && tijd) return `${km} in ${klok(tijd)}, ${klok(Math.round(tijd / afstand))}/km`;
+  return km || (tijd ? `Tijd ${klok(tijd)}` : "");
+}
+
+const spierNamen = (training, kort) => Object.keys(SPIEREN)
+  .filter((s) => training.spieren.includes(s)).map((s) => SPIEREN[s][kort ? 0 : 1]);
+
+function dagVak(datum, nu) {
+  const sleutel = dagSleutel(datum);
+  const trainingen = trainingenOp(sleutel);
+  const fitness = trainingen.filter((t) => t.soort === "fitness");
+  // Twee keer fitness op één dag: elke spiergroep één keer tonen.
+  const spieren = spierNamen({ spieren: fitness.flatMap((t) => t.spieren) }, true);
+  const gelopen = trainingen.some((t) => t.soort === "lopen");
+  const sauna = gegevens.sauna.includes(sleutel);
+
+  const knop = maak("button", "sportdag");
+  knop.type = "button";
+  knop.append(maak("span", "sportdag-naam", datum.toLocaleDateString("nl-BE", { weekday: "short" }).slice(0, 2)),
+    maak("span", "sportdag-nummer", datum.getDate()));
+  if (spieren.length) {
+    const vak = maak("span", "vak-fitness");
+    spieren.forEach((s) => vak.append(maak("span", "", s)));
+    knop.append(vak);
+  }
+  if (gelopen) knop.append(maak("span", "vak-lopen", "Loop"));
+  if (sauna) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const gebruik = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    gebruik.setAttribute("href", "#sauna-icoon");
+    svg.setAttribute("class", "sauna");
+    svg.append(gebruik);
+    knop.append(svg);
+  }
+  if (sleutel === dagSleutel(nu)) knop.setAttribute("aria-current", "date");
+  knop.setAttribute("aria-pressed", String(sleutel === dagSleutel(sportDag)));
+  knop.setAttribute("aria-label", [datum.toLocaleDateString("nl-BE", { weekday: "long", day: "numeric", month: "long" }),
+    ...spieren, ...(gelopen ? ["Loop"] : []), ...(sauna ? ["Sauna"] : [])].join(", "));
+  knop.addEventListener("click", () => {
+    kiesSportDag(datum);
+    el("week-rooster").querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+  });
+  return knop;
+}
+
+function sportRegel(naam, uitleg, knoppen) {
+  const li = maak("li");
+  const tekst = maak("div", "moment");
+  tekst.append(maak("b", "", naam));
+  if (uitleg) tekst.append(maak("small", "", uitleg));
+  li.append(tekst, ...knoppen);
+  return li;
+}
+
+function trainingRegel(t) {
+  const naam = t.soort === "fitness" ? "Fitness" : "Lopen";
+  const pasAan = maak("button", "wisknop", "Pas aan");
+  pasAan.type = "button";
+  pasAan.setAttribute("aria-label", `Pas ${naam} aan`);
+  pasAan.addEventListener("click", () => openSportFormulier(t));
+  return sportRegel(naam, t.soort === "fitness" ? spierNamen(t).join(", ") : loopTekst(t),
+    [pasAan, wisKnop(naam, () => wis("trainingen", t.id))]);
+}
+
+function zetSauna(sleutel, aan) {
+  gegevens.sauna = gegevens.sauna.filter((d) => d !== sleutel);
+  if (aan) gegevens.sauna.push(sleutel);
+}
+
+function wisSauna(sleutel) {
+  const zet = (aan) => { zetSauna(sleutel, aan); bewaar(); toonSport(); };
+  sluitSportFormulier(); // de schakelaar in een open formulier zou anders niet meer kloppen
+  zet(false);
+  toonBericht("Gewist", () => zet(true));
+}
+
+function toonSport(nu = new Date()) {
+  const maandag = maandagVan(sportDag);
+  const week = [0, 1, 2, 3, 4, 5, 6].map((n) => plusDagen(maandag, n));
+  const sleutels = week.map(dagSleutel);
+
+  el("week-titel").textContent = new Intl.DateTimeFormat("nl-BE", {
+    day: "numeric", month: "long",
+    year: maandag.getFullYear() === nu.getFullYear() ? undefined : "numeric",
+  }).formatRange(week[0], week[6]);
+  const aantal = (soort) => gegevens.trainingen.filter((t) => t.soort === soort && sleutels.includes(t.datum)).length;
+  el("week-fitness").textContent = `${aantal("fitness")}×`;
+  el("week-lopen").textContent = `${aantal("lopen")}×`;
+  el("week-sauna").textContent = `${gegevens.sauna.filter((d) => sleutels.includes(d)).length}×`;
+  el("week-rooster").replaceChildren(...week.map((d) => dagVak(d, nu)));
+
+  const vandaag = dagSleutel(nu);
+  const sinds = (begin) => gegevens.trainingen.filter((t) => t.datum.startsWith(begin)).length;
+  el("sport-totaal").textContent = `Trainingen: ${sinds(vandaag.slice(0, 7))} deze maand, ${sinds(vandaag.slice(0, 4))} dit jaar`;
+
+  const sleutel = dagSleutel(sportDag);
+  const toekomst = sleutel > vandaag;
+  el("sportdag-titel").textContent = sportDag.toLocaleDateString("nl-BE", { weekday: "long", day: "numeric", month: "long" });
+  const regels = trainingenOp(sleutel).map(trainingRegel);
+  if (gegevens.sauna.includes(sleutel)) regels.push(sportRegel("Sauna", "", [wisKnop("Sauna", () => wisSauna(sleutel))]));
+  el("lijst-sport").replaceChildren(...(regels.length ? regels
+    : [maak("li", "leeg", toekomst ? "Deze dag moet nog komen." : "Niets op deze dag.")]));
+  el("sport-nieuw").hidden = toekomst || sportFormulier !== null;
+}
+
+function kiesSportDag(datum) {
+  sportDag = datum;
+  sluitSportFormulier();
+}
+
+// Naar een andere week: vandaag kiezen als die erin valt, anders de maandag.
+function bladerWeek(stap) {
+  const nu = new Date();
+  const maandag = plusDagen(maandagVan(sportDag), stap * 7);
+  kiesSportDag(dagSleutel(maandag) === dagSleutel(maandagVan(nu)) ? nu : maandag);
+}
+
+el("week-vorige").addEventListener("click", () => bladerWeek(-1));
+el("week-volgende").addEventListener("click", () => bladerWeek(1));
+
+Object.entries(SPIEREN).forEach(([waarde, [, naam]]) => {
+  const label = maak("label");
+  const vink = maak("input");
+  vink.type = "checkbox";
+  vink.value = waarde;
+  label.append(vink, maak("span", "", naam));
+  el("sport-spieren").append(label);
+});
+
+const gekozenSoort = () => document.querySelector('input[name="sport-soort"]:checked').value;
+
+// Leest de loopvelden. Een leeg veld wordt null, een ongeldig veld NaN.
+function leesLoop() {
+  const getal = (id, vorm) => {
+    const tekst = el(id).value.trim().replace(",", ".");
+    if (!tekst) return null;
+    return vorm.test(tekst) ? Number(tekst) : NaN;
+  };
+  const afstand = getal("loop-afstand", /^\d+(\.\d+)?$/);
+  const minuten = getal("loop-minuten", /^\d+$/);
+  const seconden = getal("loop-seconden", /^[0-5]?\d$/);
+  const tijd = minuten === null && seconden === null ? null : minuten * 60 + seconden;
+  return { afstand, tijd };
+}
+
+function pasSportFormulierAan() {
+  const soort = gekozenSoort();
+  el("sport-spieren").hidden = soort !== "fitness";
+  el("sport-lopen").hidden = soort !== "lopen";
+  el("sport-sauna-vak").hidden = soort === "sauna";
+  el("sport-fout").textContent = "";
+  const { afstand, tijd } = leesLoop();
+  el("loop-tempo").textContent = afstand > 0 && tijd > 0
+    ? `Tempo: ${klok(Math.round(tijd / afstand))}/km` : "Afstand en tijd mogen leeg blijven.";
+}
+
+function openSportFormulier(training = null) {
+  const datum = dagSleutel(sportDag);
+  const heeftSauna = gegevens.sauna.includes(datum);
+  sportFormulier = { id: training ? training.id : null, datum };
+  el("sport-formulier").reset();
+  el("sport-form-titel").textContent = !training ? "Toevoegen" : training.soort === "fitness" ? "Fitness aanpassen" : "Lopen aanpassen";
+  el("sport-soorten").hidden = Boolean(training);
+  el("sport-soort-sauna").hidden = heeftSauna; // maximaal één keer per dag
+  el("sport-sauna").checked = heeftSauna;
+  if (training) {
+    document.querySelector(`input[name="sport-soort"][value="${training.soort}"]`).checked = true;
+    el("sport-spieren").querySelectorAll("input").forEach((v) => { v.checked = training.spieren.includes(v.value); });
+    el("loop-afstand").value = training.afstand === null ? "" : String(training.afstand).replace(".", ",");
+    el("loop-minuten").value = training.tijd === null ? "" : Math.floor(training.tijd / 60);
+    el("loop-seconden").value = training.tijd === null ? "" : training.tijd % 60;
+  }
+  pasSportFormulierAan();
+  el("sport-formulier").hidden = false;
+  el("sport-nieuw").hidden = true;
+  el("sport-formulier").scrollIntoView({ block: "nearest" });
+}
+
+function sluitSportFormulier() {
+  sportFormulier = null;
+  el("sport-formulier").hidden = true;
+  toonSport();
+}
+
+el("sport-nieuw").addEventListener("click", () => openSportFormulier());
+el("sport-annuleer").addEventListener("click", sluitSportFormulier);
+el("sport-formulier").addEventListener("input", pasSportFormulierAan);
+
+el("sport-formulier").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const { id, datum } = sportFormulier;
+  const soort = gekozenSoort();
+  if (soort === "sauna") {
+    zetSauna(datum, true);
+  } else {
+    const fitness = soort === "fitness";
+    const training = {
+      id: id || nieuwId(),
+      datum,
+      soort,
+      spieren: fitness ? [...el("sport-spieren").querySelectorAll("input:checked")].map((v) => v.value) : [],
+      ...(fitness ? { afstand: null, tijd: null } : leesLoop()),
+    };
+    if (!geldigeTraining(training)) {
+      el("sport-fout").textContent = fitness ? "Kies minstens één spiergroep."
+        : "Kijk de afstand en de tijd na. Seconden gaan van 0 tot 59.";
+      return;
+    }
+    const plek = gegevens.trainingen.findIndex((t) => t.id === training.id);
+    if (plek >= 0) gegevens.trainingen[plek] = training;
+    else gegevens.trainingen.push(training);
+    zetSauna(datum, el("sport-sauna").checked);
+  }
+  bewaar();
+  sluitSportFormulier();
+  toonBericht("Bewaard");
 });
 
 /* ---------- Weer (Open-Meteo) ---------- */
@@ -571,7 +891,7 @@ el("kopie-bestand").addEventListener("change", async () => {
     toonBericht("Dit is geen geldige reservekopie. Er is niets veranderd.");
     return;
   }
-  const aantal = `${nieuw.vast.length} vaste punten en ${nieuw.momenten.length} momenten`;
+  const aantal = `${nieuw.vast.length} vaste punten, ${nieuw.momenten.length} momenten en ${nieuw.trainingen.length} trainingen`;
   if (!confirm(`Deze kopie bevat ${aantal}. Ze vervangt alles wat nu in de app staat. Doorgaan?`)) return;
   const vorige = gegevens;
   gegevens = nieuw;
@@ -589,6 +909,7 @@ function toonAlles() {
   toonJaar(nu);
   toonMomenten(nu);
   toonChecklist();
+  toonSport(nu);
 }
 
 let getoondeDag = "";
@@ -598,6 +919,8 @@ function tik() {
   const nu = new Date();
   if (dagSleutel(nu) !== getoondeDag) {
     getoondeDag = dagSleutel(nu);
+    gekozenDag = nu;
+    if (!sportFormulier) sportDag = nu;
     getoondeMinuut = nu.getMinutes();
     controleerNieuweDag();
     toonAlles();
